@@ -24,15 +24,15 @@ var ansiPalette = colorPalette{
 	white:   ansiWhite,
 }
 
-func levelANSIColor(lvl level) string {
+func levelANSIColor(lvl Level) string {
 	switch lvl {
-	case levelDebug:
+	case LevelDebug:
 		return ansiMagenta
-	case levelInfo:
+	case LevelInfo:
 		return ansiGreen
-	case levelWarn:
+	case LevelWarn:
 		return ansiYellow
-	case levelError, levelPanic:
+	case LevelError, LevelPanic:
 		return ansiRed
 	default:
 		return ""

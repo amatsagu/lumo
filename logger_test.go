@@ -16,7 +16,7 @@ import (
 )
 
 func resetLoggerForTest() {
-	l.minLevel.Store(int32(levelInfo))
+	l.minLevel.Store(int32(LevelInfo))
 	l.stackOnWarn.Store(false)
 	l.hidePackagePrefix.Store(false)
 	l.jsonMode.Store(false)
@@ -44,7 +44,7 @@ func TestConfigure(t *testing.T) {
 	defer resetLoggerForTest()
 
 	EnableDebug()
-	if level(l.minLevel.Load()) != levelDebug {
+	if Level(l.minLevel.Load()) != LevelDebug {
 		t.Error("Failed to set Debug level")
 	}
 

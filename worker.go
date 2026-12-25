@@ -40,7 +40,7 @@ var (
 )
 
 type logTask struct {
-	level    level
+	level    Level
 	callerPC uintptr
 	time     time.Time
 	msg      string

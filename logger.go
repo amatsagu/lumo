@@ -13,14 +13,14 @@ import (
 	"time"
 )
 
-type level int32
+type Level int32
 
 const (
-	levelDebug level = iota
-	levelInfo
-	levelWarn
-	levelError
-	levelPanic // Treated as Fatal (Log + Sync logs + Exit)
+	LevelDebug Level = iota
+	LevelInfo
+	LevelWarn
+	LevelError
+	LevelPanic // Treated as Fatal (Log + Sync logs + Exit)
 )
 
 const defaultTimeFormat = "02/01/2006 15:04:05 UTC"
@@ -48,6 +48,7 @@ type logger struct {
 	hidePackagePrefix atomic.Bool
 	jsonMode          atomic.Bool
 	noColor           atomic.Bool
+	hook              atomic.Pointer[hook]
 
 	outputMu   sync.Mutex
 	output     io.Writer
@@ -65,7 +66,7 @@ func newLogger() *logger {
 		output:     os.Stdout,
 		timeFormat: defaultTimeFormat,
 	}
-	lg.minLevel.Store(int32(levelInfo))
+	lg.minLevel.Store(int32(LevelInfo))
 	return lg
 }
 
@@ -89,7 +90,7 @@ func ChangeOutput(w io.Writer) {
 }
 
 // EnableDebug lowers the minimum log level to Debug.
-func EnableDebug() { l.minLevel.Store(int32(levelDebug)) }
+func EnableDebug() { l.minLevel.Store(int32(LevelDebug)) }
 
 // EnableStackOnWarns attaches stack traces to Warn logs.
 func EnableStackOnWarns() { l.stackOnWarn.Store(true) }
@@ -100,13 +101,13 @@ func HidePackagePrefix() { l.hidePackagePrefix.Store(true) }
 // SwitchToJSON switches log output from pretty formatting to JSON lines.
 func SwitchToJSON() { l.jsonMode.Store(true) }
 
-func Debug(msg any, args ...any) { l.emit(levelDebug, msg, args...) }
-func Info(msg any, args ...any)  { l.emit(levelInfo, msg, args...) }
-func Warn(msg any, args ...any)  { l.emit(levelWarn, msg, args...) }
-func Error(msg any, args ...any) { l.emit(levelError, msg, args...) }
-func Panic(msg any, args ...any) { l.emit(levelPanic, msg, args...) }
+func Debug(msg any, args ...any) { l.emit(LevelDebug, msg, args...) }
+func Info(msg any, args ...any)  { l.emit(LevelInfo, msg, args...) }
+func Warn(msg any, args ...any)  { l.emit(LevelWarn, msg, args...) }
+func Error(msg any, args ...any) { l.emit(LevelError, msg, args...) }
+func Panic(msg any, args ...any) { l.emit(LevelPanic, msg, args...) }
 
-func (l *logger) emit(lvl level, msgOrErr any, args ...any) {
+func (l *logger) emit(lvl Level, msgOrErr any, args ...any) {
 	if int32(lvl) < l.minLevel.Load() {
 		return
 	}
@@ -115,7 +116,7 @@ func (l *logger) emit(lvl level, msgOrErr any, args ...any) {
 
 	msg, msgBuf, errMsg, stack, ctx := extractMessageAndError(msgOrErr, args...)
 
-	needStack := lvl >= levelError || (lvl == levelWarn && l.stackOnWarn.Load())
+	needStack := lvl >= LevelError || (lvl == LevelWarn && l.stackOnWarn.Load())
 	if !needStack {
 		stack = nil
 	}
@@ -139,6 +140,12 @@ func (l *logger) emit(lvl level, msgOrErr any, args ...any) {
 		}
 	}
 
+	if lvl >= LevelWarn {
+		if h := l.hook.Load(); h != nil && lvl >= h.minLevel {
+			h.run(Entry{Level: lvl, Err: firstError(msgOrErr, args), context: ctx, callerPC: callerPC})
+		}
+	}
+
 	l.enqueue(logTask{
 		level:    lvl,
 		callerPC: callerPC,
@@ -151,7 +158,7 @@ func (l *logger) emit(lvl level, msgOrErr any, args ...any) {
 		context:  ctx,
 	})
 
-	if lvl == levelPanic {
+	if lvl == LevelPanic {
 		l.stopWorker()
 		os.Exit(2)
 	}
